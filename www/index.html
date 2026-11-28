@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo Attendance</title>
+<style>
+/* VOICE: practical site-office tool, plain words, big touch targets.
+   IDEA: the muster board at a site gate — hi-vis header band, a punch-card roster.
+   PICTURE: the uploaded crew photo itself, each face boxed and numbered.
+   COLOUR and TYPE: safety yellow band, ink, signal green present / red absent; Barlow Condensed + Barlow.
+   LAYOUT: photo left, today's roster right; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#16181d,#eef0f3);--soft:light-dark(#5b606b,#a3a9b5);--line:light-dark(#e3e5ea,#2a2d34);--card:light-dark(#f6f7f9,#1b1d22);--hv:#ffd400;--hvink:#16181d;--ok:light-dark(#0b7a43,#3ccf82);--okbg:light-dark(#e3f5ea,#10301f);--no:light-dark(#c42b1c,#ff7a6b);--nobg:light-dark(#fde8e5,#3a1915);--acc:light-dark(#1f4fd1,#8fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Roboto,system-ui,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,label.drop:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.ghost{background:transparent}
+button:disabled{opacity:.45;cursor:default}
+input,select{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.top{background:var(--hv);color:var(--hvink);padding:18px max(5vw,16px) 0}
+.top .row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;max-width:1240px;margin:0 auto}
+.top h1{font-size:clamp(32px,5vw,46px)}
+.top p{margin:4px 0 0;font-weight:500}
+.stat{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700;font-size:20px}
+nav{display:flex;gap:4px;max-width:1240px;margin:14px auto 0;overflow-x:auto}
+nav a{flex:none;color:var(--hvink);text-decoration:none;font-weight:600;padding:12px 18px;border-radius:10px 10px 0 0}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:24px max(5vw,16px) 64px}
+.view{display:none}.view.on{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.bar label{font-weight:600}
+.drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:260px;border:2px dashed var(--line);border-radius:14px;background:var(--card);text-align:center;padding:24px}
+.drop.over{border-color:var(--acc)}
+.drop strong{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-size:28px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.muted{color:var(--soft)}.small{font-size:14px}
+.stage{position:relative;border-radius:14px;overflow:hidden;background:#000}
+.stage canvas{display:block;width:100%;height:auto}
+.faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.face{border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.face img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--card)}
+.face .nm{font-weight:600;line-height:1.2}
+.face.ok{border-color:var(--ok)}.warn{color:var(--no);font-weight:600}.face.unk{border-color:var(--no)}.face.off{opacity:.45}
+.face input{min-height:40px;font-size:16px;width:100%}
+.face button{min-height:40px;padding:0 10px;font-size:14px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.tag.ok{background:var(--okbg);color:var(--ok)}.tag.no{background:var(--nobg);color:var(--no)}
+.panel{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.panel h2{font-size:26px;padding:16px 16px 4px}
+.counts{display:flex;gap:16px;padding:0 16px 12px;font-weight:600}
+.roster{list-style:none;margin:0;padding:0;max-height:620px;overflow:auto}
+.roster li{display:flex;align-items:center;gap:10px;padding:8px 16px;border-top:1px solid var(--line)}
+.roster img,.av{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--card);flex:none}
+.roster .who{flex:1;line-height:1.2}
+.roster .who small{color:var(--soft);display:block}
+.pill{min-width:96px;border-radius:99px;font-size:14px}
+.pill.ok{background:var(--okbg);color:var(--ok);border-color:transparent}
+.pill.no{background:var(--nobg);color:var(--no);border-color:transparent}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:20px}
+.form label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+.wlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.wcard{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px}
+.wcard img,.wcard .av{width:64px;height:64px;border-radius:10px}
+.wcard .who{flex:1;line-height:1.25}
+.wcard .acts{display:flex;flex-direction:column;gap:6px}
+.wcard .acts button{min-height:36px;font-size:13px;padding:0 10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);z-index:1}
+td.p{color:var(--ok);font-weight:700}td.a{color:var(--no)}
+td.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.note{font-size:14px;color:var(--soft);margin-top:10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;max-width:92vw;z-index:9;display:none}
+.prog{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+@media (prefers-reduced-motion:reduce){.prog i{transition:none}}
+.modal{position:fixed;inset:0;background:rgb(0 0 0/.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:8}
+.modal.on{display:flex}
+.modal>div{background:var(--bg);border-radius:14px;padding:20px;max-width:420px;width:100%}
+.modal .acts{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="row">
+    <div><h1>Photo Attendance</h1><p id="eng">Loading face engine…</p></div>
+    <div class="stat" id="topstat"></div>
+  </div>
+  <nav aria-label="Sections">
+    <a href="#take" data-v="take">Take attendance</a>
+    <a href="#workers" data-v="workers">Workers</a>
+    <a href="#records" data-v="records">Records &amp; export</a>
+  </nav>
+</header>
+<main>
+  <section class="view" id="v-take">
+    <div class="bar">
+      <label for="date">Date</label><input type="date" id="date">
+      <label for="strict">Matching</label>
+      <select id="strict"><option value="0.42">Strict</option><option value="0.47" selected>Normal</option><option value="0.55">Loose</option></select>
+      <button id="clearPhoto" class="ghost" hidden>New photo</button>
+    </div>
+    <div class="grid">
+      <div>
+        <div class="drop" id="drop">
+          <strong>Photo of the crew</strong>
+          <span>Take one group photo, or pick several photos from the gallery.</span>
+          <div class="bar" style="justify-content:center;margin:8px 0"><button class="pri" id="camBtn">Take photo</button><button id="galBtn">Choose from gallery</button></div>
+          <span class="muted small">Best results: faces toward the camera, good light, no sunglasses or masks.</span>
+          <input type="file" id="file" accept="image/*" multiple hidden>
+          <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+        </div>
+        <div id="result" hidden>
+          <div class="stage"><canvas id="cv"></canvas></div>
+          <div class="prog" id="prog" hidden><i></i></div>
+          <p id="summary" class="muted"></p>
+          <div class="bar"><button class="pri" id="savePhoto" disabled>Mark present</button><button class="ghost" id="addMore">Add another photo</button><button class="ghost" id="addCam">Take another</button></div>
+          <div class="faces" id="faces"></div>
+        </div>
+      </div>
+      <aside class="panel">
+        <h2 id="rosterTitle">Today</h2>
+        <div class="counts"><span class="tag ok" id="cP">0 present</span><span class="tag no" id="cA">0 absent</span></div>
+        <p class="muted small" style="padding:0 16px;margin:0 0 8px">Tap a status to correct it by hand.</p>
+        <ul class="roster" id="roster"></ul>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" id="v-workers">
+    <h2 style="font-size:32px;margin-bottom:6px">Workers</h2>
+    <p class="muted" style="margin-top:0">Register each worker once with a clear, front-facing photo. Adding 2–3 photos per person makes matching more reliable. You can also name unknown faces straight from a group photo.</p>
+    <form class="form" id="wform">
+      <label>Full name<input id="wname" required autocomplete="off"></label>
+      <label>Worker ID<input id="wcode" autocomplete="off"></label>
+      <label>Trade / role<input id="wtrade" autocomplete="off" placeholder="e.g. Mason"></label>
+      <div style="display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px">Face photo<div class="bar" style="margin:0;gap:6px"><button type="button" id="wCamBtn">Camera</button><button type="button" id="wGalBtn">Gallery</button><span class="muted small" id="wFileName">None yet</span></div><input type="file" id="wphoto" accept="image/*" hidden><input type="file" id="wcam" accept="image/*" capture="user" hidden></div>
+      <button class="pri" type="submit" id="wsave">Add worker</button>
+    </form>
+    <div class="bar"><input id="wsearch" placeholder="Search name or ID" style="flex:1;max-width:360px" aria-label="Search workers"><span class="muted" id="wcount"></span></div>
+    <div class="wlist" id="wlist"></div>
+    <p class="note">Face data is biometric personal data. Get each worker's consent, and keep this phone with the people who manage attendance. Photos are not stored — only a small face picture and the numbers used for matching.</p>
+    <input type="file" id="wmore" accept="image/*" hidden>
+  </section>
+
+  <section class="view" id="v-records">
+    <div class="bar">
+      <label for="month">Month</label><input type="month" id="month">
+      <button class="pri" id="xlsx">Download Excel</button>
+      <button id="csv">Copy as CSV</button>
+      <button id="backup">Backup</button>
+      <button id="restoreBtn">Restore backup</button><input type="file" id="restore" accept=".json,application/json" hidden>
+    </div>
+    <div class="scroll"><table id="grid"></table></div>
+    <p class="note">All data is kept on this phone. Make a Backup every week and keep it on WhatsApp, email or Google Drive — use Restore backup to move to a new phone.</p>
+    <p class="note">P = present. Days absent are counted only on days when attendance was taken. A blank column means no attendance was taken that day.</p>
+  </section>
+</main>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div><h3 id="mTitle" style="font-size:24px"></h3><p id="mBody"></p><div class="acts"><button class="ghost" id="mNo">Cancel</button><button class="pri" id="mYes">OK</button></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="face-api.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const todayStr = () => new Date().toLocaleDateString('en-CA');
+const nowTime = () => new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const Plug = (window.Capacitor && window.Capacitor.Plugins) || {};
+const uid = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let toastT;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display='none',3500); }
+function ask(title, body, yes='OK'){ return new Promise(r=>{ $('#mTitle').textContent=title; $('#mBody').textContent=body; $('#mYes').textContent=yes; $('#modal').classList.add('on');
+  const done=v=>{ $('#modal').classList.remove('on'); $('#mYes').onclick=$('#mNo').onclick=null; r(v); }; $('#mYes').onclick=()=>done(true); $('#mNo').onclick=()=>done(false); $('#mYes').focus(); }); }
+
+/* ---------- state & storage ---------- */
+const S = { workers:new Map(), days:new Map(), online:false, readOnly:false };
+let db = null, downloads = null;
+const chains = {};
+function queue(key, fn){ const p=(chains[key]||Promise.resolve()).then(fn,fn); chains[key]=p.catch(()=>{}); return p; }
+function writeErr(e){
+  if (e && e.code==='invalid_argument'){ S.readOnly=true; toast('You have view-only access — changes are not saved.'); }
+  else if (e && e.code==='quota_exceeded') toast('Storage is full — delete old workers or records.');
+  else toast('Could not save — check your connection and try again.');
+  throw e;
+}
+const LS='photoAttendance.v1';
+function localSave(){ if(S.online) return; try{ localStorage.setItem(LS, JSON.stringify({w:[...S.workers.values()], d:[...S.days.values()]})); }catch(e){ toast('Phone storage is full — make a backup and remove old workers.'); } }
+function localLoad(){ try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j){ j.w.forEach(w=>S.workers.set(w.id,w)); j.d.forEach(d=>S.days.set(d.date,d)); } }catch(e){} }
+
+async function putWorker(w){ S.workers.set(w.id,w); renderAll(); if(!S.online){ localSave(); return; }
+  const {id,...body}=w; return queue('w/'+id, ()=>db.doc('workers/'+id).set(body)).catch(writeErr); }
+async function dropWorker(id){ S.workers.delete(id); renderAll(); if(!S.online){ localSave(); return; }
+  return queue('w/'+id, ()=>db.doc('workers/'+id).delete()).catch(writeErr); }
+async function putDay(d){ S.days.set(d.date,d); renderAll(); if(!S.online){ localSave(); return; }
+  return queue('d/'+d.date, ()=>db.doc('days/'+d.date).set({date:d.date, present:d.present})).catch(writeErr); }
+function dayOf(date){ return S.days.get(date) || {date, present:{}}; }
+
+const monthSubs = {};
+function watchMonth(m){
+  if(!S.online || monthSubs[m]) return;
+  monthSubs[m] = db.collection('days').where('date','>=',m+'-01').where('date','<=',m+'-31').onSnapshot(snap=>{
+    snap.docChanges().forEach(ch=>{ const d=ch.doc.data(); if(ch.type==='removed') S.days.delete(ch.doc.id); else if(d) S.days.set(ch.doc.id,{date:ch.doc.id, present:{...(d.present||{})}}); });
+    renderAll();
+  }, ()=>toast('Attendance records could not be loaded.'));
+}
+async function connect(){
+  if(!window.claude || !window.claude.use){ localLoad(); setStore(NATIVE?'Saved on this phone':'Saved on this device only'); renderAll(); return; }
+  try{ db = await window.claude.use('db'); }catch(e){ db=null; }
+  try{ downloads = await window.claude.use('downloads'); }catch(e){ downloads=null; }
+  if(!db){ localLoad(); setStore('Not signed in — saved on this device only'); renderAll(); return; }
+  S.online=true; setStore('Saved online');
+  const timer=setTimeout(()=>setStore('Still connecting to online storage…'),10000);
+  db.collection('workers').onSnapshot(snap=>{
+    if(!snap.metadata.fromCache){ clearTimeout(timer); setStore('Saved online'); }
+    snap.docChanges().forEach(ch=>{ if(ch.type==='removed') S.workers.delete(ch.doc.id); else { const d=ch.doc.data(); if(d) S.workers.set(ch.doc.id,{id:ch.doc.id,...d}); } });
+    renderAll();
+  }, ()=>{ clearTimeout(timer); setStore('Online storage unavailable'); });
+  watchMonth($('#date').value.slice(0,7)); watchMonth($('#month').value);
+}
+let storeMsg='';
+function setStore(m){ storeMsg=m; renderTop(); }
+
+/* ---------- face engine ---------- */
+let engineReady=false;
+const engineP = (async()=>{
+  try{
+    if(!window.faceapi) throw new Error('missing');
+    try{ await faceapi.tf.setBackend('webgl'); }catch(e){ await faceapi.tf.setBackend('cpu'); }
+    await faceapi.tf.ready();
+    const loadNet=async(net,name)=>{ const r=await fetch('models/'+name+'.json'); if(!r.ok) throw new Error('model '+name); const j=await r.json(); const s=atob(j.data), u=new Uint8Array(s.length);
+      for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); net.loadFromWeightMap(faceapi.tf.io.decodeWeights(u.buffer, j.manifest.flatMap(g=>g.weights))); };
+    await Promise.all([loadNet(faceapi.nets.ssdMobilenetv1,'ssd_mobilenetv1_model'), loadNet(faceapi.nets.faceLandmark68Net,'face_landmark_68_model'), loadNet(faceapi.nets.faceRecognitionNet,'face_recognition_model')]);
+    engineReady=true; $('#eng').textContent='Face engine ready — photos are processed on your device';
+  }catch(e){ $('#eng').textContent='Face engine failed to load — reload the page to try again'; throw e; }
+})();
+
+function loadImage(file){ return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image(); im.onload=()=>{ URL.revokeObjectURL(u);
+  const max=2400, k=Math.min(1, max/Math.max(im.naturalWidth,im.naturalHeight)); const c=document.createElement('canvas'); c.width=Math.round(im.naturalWidth*k); c.height=Math.round(im.naturalHeight*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height); res(c); }; im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error('bad image')); }; im.src=u; }); }
+function crop(c, box, size=112){ const m=box.width*0.35, x=Math.max(0,box.x-m), y=Math.max(0,box.y-m*1.1), w=Math.min(c.width-x,box.width+2*m), h=Math.min(c.height-y,box.height+2*m);
+  const o=document.createElement('canvas'); o.width=o.height=size; const s=Math.min(w,h); o.getContext('2d').drawImage(c,x+(w-s)/2,y+(h-s)/2,s,s,0,0,size,size); return o.toDataURL('image/jpeg',0.8); }
+const iou=(a,b)=>{ const x1=Math.max(a.x,b.x), y1=Math.max(a.y,b.y), x2=Math.min(a.x+a.width,b.x+b.width), y2=Math.min(a.y+a.height,b.y+b.height); const i=Math.max(0,x2-x1)*Math.max(0,y2-y1); return i/(a.width*a.height+b.width*b.height-i); };
+async function detectAll(c, onProg){
+  const opt=new faceapi.SsdMobilenetv1Options({minConfidence:0.45});
+  const out=[]; const add=(r,ox,oy)=>{ const b=r.detection.box; const box={x:b.x+ox,y:b.y+oy,width:b.width,height:b.height};
+    if(box.width<24) return; const dup=out.find(o=>iou(o.box,box)>0.3); const score=r.detection.score;
+    if(dup){ if(score>dup.score) Object.assign(dup,{box,score,desc:r.descriptor}); } else out.push({box,score,desc:r.descriptor}); };
+  (await faceapi.detectAllFaces(c,opt).withFaceLandmarks().withFaceDescriptors()).forEach(r=>add(r,0,0)); onProg(0.3);
+  if(Math.max(c.width,c.height)>1000){ // tile large photos so small faces at the back are found
+    const tw=Math.ceil(c.width*0.6), th=Math.ceil(c.height*0.6), xs=[0,c.width-tw], ys=[0,c.height-th]; let n=0;
+    for(const ox of xs) for(const oy of ys){ const t=document.createElement('canvas'); t.width=tw; t.height=th; t.getContext('2d').drawImage(c,ox,oy,tw,th,0,0,tw,th);
+      (await faceapi.detectAllFaces(t,opt).withFaceLandmarks().withFaceDescriptors()).forEach(r=>add(r,ox,oy)); onProg(0.3+0.7*(++n)/4); }
+  }
+  return out.sort((a,b)=>a.box.x-b.box.x);
+}
+const dist=(a,b)=>{ let s=0; for(let i=0;i<128;i++){ const d=a[i]-b[i]; s+=d*d; } return Math.sqrt(s); };
+function matchFaces(faces){
+  const thr=+$('#strict').value, ws=[...S.workers.values()].filter(w=>w.descriptors&&w.descriptors.length), pairs=[];
+  faces.forEach((f,i)=>ws.forEach(w=>{ const d=Math.min(...w.descriptors.map(x=>dist(f.desc,x))); if(d<thr) pairs.push({i,w:w.id,d}); }));
+  pairs.sort((a,b)=>a.d-b.d); const usedF=new Set(), usedW=new Set();
+  faces.forEach(f=>{ f.wid=null; f.d=null; });
+  for(const p of pairs){ if(usedF.has(p.i)||usedW.has(p.w)) continue; usedF.add(p.i); usedW.add(p.w); faces[p.i].wid=p.w; faces[p.i].d=p.d; }
+}
+const toArr=d=>Array.from(d,v=>Math.round(v*1e4)/1e4);
+
+/* ---------- take attendance ---------- */
+let shots=[]; // {canvas, faces}
+let busy=false;
+async function handleFiles(files){
+  files=[...files].filter(f=>f.type.startsWith('image/')); if(!files.length||busy) return;
+  busy=true; $('#drop').hidden=true; $('#result').hidden=false; $('#clearPhoto').hidden=false; $('#prog').hidden=false; $('#summary').textContent='Looking for faces…';
+  const bar=$('#prog i');
+  try{
+    await engineP;
+    for(let k=0;k<files.length;k++){
+      const c=await loadImage(files[k]);
+      const faces=await detectAll(c,p=>bar.style.width=Math.round(((k+p)/files.length)*100)+'%');
+      faces.forEach(f=>{ f.thumb=crop(c,f.box); f.off=false; });
+      shots.push({canvas:c,faces});
+    }
+    rematch();
+  }catch(e){ $('#summary').textContent=engineReady?'That photo could not be read. Try a JPG or PNG.':'The face engine did not load. Reload the page and try again.'; }
+  busy=false; $('#prog').hidden=true; bar.style.width='0';
+}
+function allFaces(){ return shots.flatMap(s=>s.faces); }
+function rematch(){ const f=allFaces(); matchFaces(f); drawShot(); renderFaces(); }
+function drawShot(){
+  const s=shots[shots.length-1]; if(!s) return; const cv=$('#cv'), c=s.canvas; cv.width=c.width; cv.height=c.height; const g=cv.getContext('2d'); g.drawImage(c,0,0);
+  const lw=Math.max(3,c.width/400), fs=Math.max(18,c.width/55), base=allFaces().indexOf(s.faces[0]);
+  s.faces.forEach((f,i)=>{ const col=f.off?'#999':f.wid?'#22c55e':'#ef4444'; const b=f.box; g.lineWidth=lw; g.strokeStyle=col; g.strokeRect(b.x,b.y,b.width,b.height);
+    const w=S.workers.get(f.wid); const label=(base+i+1)+(w?' '+w.name:''); g.font=`600 ${fs}px Barlow, sans-serif`; const tw=g.measureText(label).width+fs*0.6;
+    const ly=b.y-fs*1.4<0?b.y+b.height:b.y-fs*1.4; g.fillStyle=col; g.fillRect(b.x-lw/2,ly,tw,fs*1.4); g.fillStyle='#fff'; g.fillText(label,b.x+fs*0.3,ly+fs*1.05); });
+}
+function renderFaces(){
+  const f=allFaces(), date=$('#date').value, day=dayOf(date);
+  const got=f.filter(x=>x.wid&&!x.off), unk=f.filter(x=>!x.wid);
+  const newOnes=got.filter(x=>!day.present[x.wid]).length;
+  const typed={}; document.querySelectorAll('#faces input[data-i]').forEach(i=>{ if(i.value) typed[i.dataset.i]=i.value; });
+  queueMicrotask(()=>Object.entries(typed).forEach(([k,v])=>{ const i=document.querySelector(`#faces input[data-i="${k}"]`); if(i) i.value=v; }));
+  $('#summary').textContent=f.length?`Found ${f.length} face${f.length>1?'s':''}: ${got.length} recognised, ${unk.length} unknown.`+(S.workers.size?'':' No workers registered yet — name the faces below to register them.'):'No faces found. Try a closer, brighter photo with faces toward the camera.';
+  $('#savePhoto').disabled=!newOnes; $('#savePhoto').textContent=newOnes?`Mark ${newOnes} present`:(got.length?'Already marked':'Mark present');
+  $('#faces').innerHTML=f.map((x,i)=>{ const w=S.workers.get(x.wid);
+    if(w) return `<div class="face ok${x.off?' off':''}"><img src="${esc(x.thumb)}" alt=""><div class="nm">${i+1}. ${esc(w.name)}</div><span class="small ${x.d<0.4?'muted':'warn'}">${x.d<0.4?'Strong match':'Weak match — please check'}${day.present[x.wid]?' · already present':''}</span><button data-a="off" data-i="${i}">${x.off?'Include':'Not this person'}</button></div>`;
+    return `<div class="face unk"><img src="${esc(x.thumb)}" alt=""><div class="nm">${i+1}. Unknown</div><input placeholder="Name to register" data-i="${i}" aria-label="Name for face ${i+1}"><select data-link="${i}" aria-label="Or pick existing worker"><option value="">…or existing worker</option>${[...S.workers.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}</select><button data-a="reg" data-i="${i}">Save</button></div>`;
+  }).join('');
+}
+$('#faces').addEventListener('click',async e=>{
+  const b=e.target.closest('button'); if(!b) return; const f=allFaces()[+b.dataset.i]; if(!f) return;
+  if(b.dataset.a==='off'){ f.off=!f.off; drawShot(); renderFaces(); return; }
+  const card=b.closest('.face'), name=card.querySelector('input').value.trim(), link=card.querySelector('select').value;
+  if(link){ const w=S.workers.get(link); if(w){ await putWorker({...w, descriptors:[...(w.descriptors||[]),toArr(f.desc)].slice(-6)}); toast(`Photo added to ${w.name}`); } }
+  else if(name){ const id=uid(); await putWorker({id,name,code:'',trade:'',thumb:f.thumb,descriptors:[toArr(f.desc)],created:todayStr()}); toast(`${name} registered`); }
+  else { toast('Type a name or pick a worker first'); return; }
+  rematch();
+});
+$('#savePhoto').onclick=async()=>{
+  const date=$('#date').value, day=dayOf(date), present={...day.present}, t=nowTime(); let n=0;
+  allFaces().forEach(f=>{ if(f.wid&&!f.off&&!present[f.wid]){ present[f.wid]={t,by:'photo',m:Math.round((1-f.d)*100)}; n++; } });
+  await putDay({date,present}); toast(`${n} marked present for ${date}`); renderFaces();
+};
+function resetPhoto(){ shots=[]; $('#drop').hidden=false; $('#result').hidden=true; $('#clearPhoto').hidden=true; $('#file').value=''; }
+$('#clearPhoto').onclick=resetPhoto;
+$('#addMore').onclick=$('#galBtn').onclick=()=>$('#file').click();
+$('#addCam').onclick=$('#camBtn').onclick=()=>$('#cam').click();
+$('#cam').onchange=e=>{ handleFiles(e.target.files); e.target.value=''; };
+$('#file').onchange=e=>handleFiles(e.target.files);
+const drop=$('#drop');
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
+$('#strict').onchange=()=>{ if(shots.length) rematch(); };
+$('#date').onchange=()=>{ watchMonth($('#date').value.slice(0,7)); renderAll(); };
+
+/* roster */
+function renderRoster(){
+  const date=$('#date').value, day=dayOf(date), ws=[...S.workers.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const p=ws.filter(w=>day.present[w.id]).length;
+  $('#rosterTitle').textContent=date===todayStr()?'Today':new Date(date+'T00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+  $('#cP').textContent=p+' present'; $('#cA').textContent=(ws.length-p)+' absent';
+  $('#roster').innerHTML=ws.length?ws.map(w=>{ const r=day.present[w.id];
+    return `<li>${w.thumb?`<img src="${esc(w.thumb)}" alt="">`:'<span class="av"></span>'}<span class="who">${esc(w.name)}<small>${esc([w.code,w.trade,r?`in ${r.t}${r.by==='manual'?' (by hand)':''}`:''].filter(Boolean).join(' · '))}</small></span><button class="pill ${r?'ok':'no'}" data-w="${esc(w.id)}">${r?'Present':'Absent'}</button></li>`; }).join('')
+    :'<li class="muted">No workers yet. Add them in the Workers tab, or upload a group photo and name each face.</li>';
+}
+$('#roster').addEventListener('click',e=>{ const b=e.target.closest('button[data-w]'); if(!b) return; const date=$('#date').value, day=dayOf(date), present={...day.present};
+  if(present[b.dataset.w]) delete present[b.dataset.w]; else present[b.dataset.w]={t:nowTime(),by:'manual'}; putDay({date,present}); });
+
+/* ---------- workers ---------- */
+async function bestFace(file){ await engineP; const c=await loadImage(file); const faces=await faceapi.detectAllFaces(c,new faceapi.SsdMobilenetv1Options({minConfidence:0.4})).withFaceLandmarks().withFaceDescriptors();
+  if(!faces.length) return null; const r=faces.sort((a,b)=>b.detection.box.area-a.detection.box.area)[0]; return {desc:toArr(r.descriptor), thumb:crop(c,r.detection.box,128)}; }
+$('#wform').addEventListener('submit',async e=>{
+  e.preventDefault(); const file=wFile, name=$('#wname').value.trim(); if(!name) return; if(!file) return toast('Add a face photo first');
+  const btn=$('#wsave'); btn.disabled=true; btn.textContent='Reading face…';
+  try{ const f=await bestFace(file); if(!f){ toast('No face found in that photo — use a clear, front-facing photo.'); }
+    else{ await putWorker({id:uid(),name,code:$('#wcode').value.trim(),trade:$('#wtrade').value.trim(),thumb:f.thumb,descriptors:[f.desc],created:todayStr()}); toast(`${name} added`); e.target.reset(); wFile=null; $('#wFileName').textContent='None yet'; } }
+  catch(err){ toast('Could not read that photo.'); }
+  btn.disabled=false; btn.textContent='Add worker';
+});
+let moreFor=null, wFile=null;
+const pickW=e=>{ wFile=e.target.files[0]||null; $('#wFileName').textContent=wFile?'Photo ready':'None yet'; e.target.value=''; };
+$('#wphoto').onchange=pickW; $('#wcam').onchange=pickW;
+$('#wGalBtn').onclick=()=>$('#wphoto').click(); $('#wCamBtn').onclick=()=>$('#wcam').click();
+$('#wlist').addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; const w=S.workers.get(b.dataset.w); if(!w) return;
+  if(b.dataset.a==='more'){ moreFor=w.id; $('#wmore').click(); }
+  else if(b.dataset.a==='edit'){ const card=b.closest('.wcard'); card.innerHTML=`<div style="display:grid;gap:6px;width:100%"><input value="${esc(w.name)}" data-f="name" aria-label="Name"><input value="${esc(w.code)}" data-f="code" placeholder="Worker ID" aria-label="Worker ID"><input value="${esc(w.trade)}" data-f="trade" placeholder="Trade" aria-label="Trade"><button class="pri" data-a="saveEdit" data-w="${esc(w.id)}">Save</button></div>`; }
+  else if(b.dataset.a==='saveEdit'){ const card=b.closest('.wcard'), v=k=>card.querySelector(`[data-f=${k}]`).value.trim(); if(!v('name')) return toast('Name is required'); putWorker({...w,name:v('name'),code:v('code'),trade:v('trade')}); }
+  else if(b.dataset.a==='del'){ if(await ask(`Remove ${w.name}?`,'Their face data is deleted. Past attendance stays in the records under their ID.','Remove')) dropWorker(w.id); }
+});
+$('#wmore').onchange=async e=>{ const file=e.target.files[0]; e.target.value=''; const w=S.workers.get(moreFor); if(!file||!w) return; toast('Reading face…');
+  try{ const f=await bestFace(file); if(!f) return toast('No face found in that photo.'); await putWorker({...w,descriptors:[...(w.descriptors||[]),f.desc].slice(-6)}); toast(`Photo added to ${w.name}`); }catch(err){ toast('Could not read that photo.'); } };
+function renderWorkers(){
+  const q=$('#wsearch').value.trim().toLowerCase(), ws=[...S.workers.values()].sort((a,b)=>a.name.localeCompare(b.name)).filter(w=>!q||(w.name+' '+(w.code||'')).toLowerCase().includes(q));
+  $('#wcount').textContent=`${S.workers.size} registered`;
+  $('#wlist').innerHTML=ws.length?ws.map(w=>`<div class="wcard">${w.thumb?`<img src="${esc(w.thumb)}" alt="">`:'<span class="av"></span>'}<div class="who"><strong>${esc(w.name)}</strong><br><span class="muted small">${esc([w.code,w.trade].filter(Boolean).join(' · ')||'No ID')}</span><br><span class="muted small">${(w.descriptors||[]).length} face photo${(w.descriptors||[]).length===1?'':'s'}</span></div><div class="acts"><button data-a="more" data-w="${esc(w.id)}">+ Photo</button><button data-a="edit" data-w="${esc(w.id)}">Edit</button><button data-a="del" data-w="${esc(w.id)}">Remove</button></div></div>`).join('')
+    :`<p class="muted">${S.workers.size?'No match.':'No workers yet.'}</p>`;
+}
+$('#wsearch').oninput=renderWorkers;
+
+/* ---------- records ---------- */
+function monthData(){
+  const m=$('#month').value, [y,mo]=m.split('-').map(Number), n=new Date(y,mo,0).getDate();
+  const dates=Array.from({length:n},(_,i)=>`${m}-${String(i+1).padStart(2,'0')}`);
+  const taken=dates.filter(d=>S.days.has(d)&&Object.keys(S.days.get(d).present).length);
+  const ws=[...S.workers.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  const ids=new Set(ws.map(w=>w.id)); taken.forEach(d=>Object.keys(S.days.get(d).present).forEach(id=>{ if(!ids.has(id)){ ids.add(id); ws.push({id,name:'(removed worker)',code:id}); } }));
+  return {m,dates,taken,ws};
+}
+function renderRecords(){
+  const {dates,taken,ws}=monthData(), tk=new Set(taken);
+  if(!ws.length){ $('#grid').innerHTML='<tr><td class="muted">No workers yet.</td></tr>'; return; }
+  const head=`<thead><tr><th>Worker</th><th>Present</th><th>Absent</th>${dates.map(d=>`<th>${+d.slice(8)}</th>`).join('')}</tr></thead>`;
+  const rows=ws.map(w=>{ let p=0; const cells=dates.map(d=>{ if(!tk.has(d)) return '<td></td>'; const r=S.days.get(d).present[w.id]; if(r){p++; return `<td class="p" title="${esc(r.t)}">P</td>`;} return '<td class="a">·</td>'; }).join('');
+    return `<tr><td>${esc(w.name)}</td><td class="num">${p}</td><td class="num">${taken.length-p}</td>${cells}</tr>`; }).join('');
+  $('#grid').innerHTML=head+'<tbody>'+rows+'</tbody>';
+}
+function exportRows(){
+  const {m,dates,taken,ws}=monthData(), tk=new Set(taken);
+  const sum=[['Worker','Worker ID','Trade','Days present','Days absent',...dates.map(d=>+d.slice(8))]];
+  ws.forEach(w=>{ let p=0; const c=dates.map(d=>{ if(!tk.has(d)) return ''; if(S.days.get(d).present[w.id]){p++; return 'P';} return 'A'; }); sum.push([w.name,w.code||'',w.trade||'',p,taken.length-p,...c]); });
+  const log=[['Date','Worker','Worker ID','Time in','Marked by','Match %']];
+  taken.forEach(d=>ws.forEach(w=>{ const r=S.days.get(d).present[w.id]; if(r) log.push([d,w.name,w.code||'',r.t,r.by==='photo'?'Photo':'By hand',r.m??'']); }));
+  return {m,sum,log};
+}
+function loadXLSX(){ return window.XLSX?Promise.resolve():new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='xlsx.full.min.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
+const b64=buf=>{ const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); };
+async function shareFile(filename, data, title){ // data: ArrayBuffer or string
+  if(NATIVE && Plug.Filesystem && Plug.Share){
+    const w=await Plug.Filesystem.writeFile({path:filename, data: typeof data==='string'?btoa(unescape(encodeURIComponent(data))):b64(data), directory:'CACHE'});
+    await Plug.Share.share({title, url:w.uri, dialogTitle:title}); return true;
+  }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data])); a.download=filename; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },1000); return true;
+}
+$('#xlsx').onclick=async()=>{
+  try{ await loadXLSX(); const {m,sum,log}=exportRows(); const wb=XLSX.utils.book_new();
+    const a=XLSX.utils.aoa_to_sheet(sum); a['!cols']=[{wch:24},{wch:12},{wch:14},{wch:12},{wch:12}]; XLSX.utils.book_append_sheet(wb,a,'Monthly summary');
+    const b=XLSX.utils.aoa_to_sheet(log); b['!cols']=[{wch:12},{wch:24},{wch:12},{wch:9},{wch:10},{wch:8}]; XLSX.utils.book_append_sheet(wb,b,'Daily log');
+    const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'}); await shareFile(`attendance-${m}.xlsx`,buf,'Attendance '+m);
+  }catch(e){ if(e&&/cancel/i.test(String(e.message||e))) return; toast('Could not create the Excel file — try Copy as CSV.'); }
+};
+$('#backup').onclick=async()=>{
+  try{ await shareFile(`attendance-backup-${todayStr()}.json`, JSON.stringify({app:'photo-attendance',v:1,saved:new Date().toISOString(),workers:[...S.workers.values()],days:[...S.days.values()]}),'Attendance backup'); }
+  catch(e){ if(e&&/cancel/i.test(String(e.message||e))) return; toast('Backup failed.'); }
+};
+$('#restoreBtn').onclick=()=>$('#restore').click();
+$('#restore').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ const j=JSON.parse(await f.text()); if(j.app!=='photo-attendance'||!Array.isArray(j.workers)||!Array.isArray(j.days)) throw new Error('bad');
+    if(!await ask('Restore this backup?',`It has ${j.workers.length} workers and ${j.days.length} days of attendance. It replaces what is on this phone now.`,'Restore')) return;
+    S.workers.clear(); S.days.clear();
+    j.workers.forEach(w=>{ if(w&&typeof w.id==='string'&&typeof w.name==='string') S.workers.set(w.id,{id:w.id,name:w.name,code:String(w.code||''),trade:String(w.trade||''),thumb:/^data:image\/jpeg;base64,/.test(w.thumb)?w.thumb:'',descriptors:Array.isArray(w.descriptors)?w.descriptors.filter(d=>Array.isArray(d)&&d.length===128).map(d=>d.map(Number)):[],created:String(w.created||'')}); });
+    j.days.forEach(d=>{ if(d&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&d.present&&typeof d.present==='object') S.days.set(d.date,{date:d.date,present:d.present}); });
+    localSave(); renderAll(); toast('Backup restored');
+  }catch(err){ toast('That file is not an attendance backup.'); } };
+$('#csv').onclick=async()=>{ const {sum}=exportRows(); const csv=sum.map(r=>r.map(v=>{ v=String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(',')).join('\n');
+  try{ await navigator.clipboard.writeText(csv); toast('Copied — paste into Excel or Google Sheets'); }catch(e){ toast('Copy was blocked by the browser.'); } };
+$('#month').onchange=()=>{ watchMonth($('#month').value); renderRecords(); };
+
+/* ---------- shell ---------- */
+function renderTop(){ const day=dayOf($('#date').value), n=[...S.workers.keys()].filter(id=>day.present[id]).length;
+  $('#topstat').textContent=(S.workers.size?`${n} / ${S.workers.size} present`:'')+(storeMsg?(S.workers.size?' · ':'')+storeMsg:''); }
+function renderAll(){ renderRoster(); renderWorkers(); renderRecords(); renderTop(); if(shots.length) renderFaces(); }
+function route(){ const v=['take','workers','records'].includes(location.hash.slice(1))?location.hash.slice(1):'take';
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===v)&&a.setAttribute('aria-current','page')); }
+window.addEventListener('hashchange',route);
+$('#date').value=todayStr(); $('#month').value=todayStr().slice(0,7);
+route(); renderAll(); connect();
+}
+</script>
+</body>
+</html>
